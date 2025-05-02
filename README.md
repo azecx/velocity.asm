@@ -3,4 +3,5 @@ A (terrible) socket client for Velocity written entirely in x86-64 Linux Assembl
 
 ## Running
 `chmod +x run.sh`
+
 `./run.sh`
