@@ -1,4 +1,4 @@
-; simple tcp client with poll-based multiplexing
+; refer to https://www.chromium.org/chromium-os/developer-library/reference/linux-constants/syscalls/
 
 SYS_SOCKET    equ 41
 SYS_CONNECT   equ 42
