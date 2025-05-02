@@ -95,6 +95,7 @@ _start:
     syscall
     mov rcx, rax
 
+    ; TODO: more dynamic prefix checking for a command system supporting multiple different.
     mov al, byte [receive]
     cmp al, byte [msg_prefix]
     jne .print_recv
