@@ -1,34 +1,34 @@
 ; refer to https://www.chromium.org/chromium-os/developer-library/reference/linux-constants/syscalls/
 
-SYS_SOCKET    equ 41
-SYS_CONNECT   equ 42
-SYS_SEND      equ 44
-SYS_CLOSE     equ 3
-SYS_EXIT      equ 60
-SYS_RECVFROM  equ 45
-SYS_WRITE     equ 1
-SYS_READ      equ 0
-SYS_POLL      equ 7
+SYS_SOCKET equ 41
+SYS_CONNECT equ 42
+SYS_SEND equ 44
+SYS_CLOSE equ 3
+SYS_EXIT equ 60
+SYS_RECVFROM equ 45
+SYS_WRITE equ 1
+SYS_READ equ 0
+SYS_POLL equ 7
 
-STDIN         equ 0
-STDOUT        equ 1
+STDIN equ 0
+STDOUT equ 1
 
 section .data
 sockaddr_in:
-    dw 2 ;inet family stuff
+    dw 2                  ; AF_INET
     dw 0x8813 ;port 5000
-    dd 0x0100007F ; 127.0.0.1
-    times 8 db 0 
+    dd 0x0100007F         ; 127.0.0.1
+    times 8 db 0
 
 section .bss
-receive    resb 1024
-input      resb 1024
-pollfds    resb 16
+receive resb 4096
+input   resb 4096
+pollfds resb 16
 
 section .text
 global _start
 _start:
-    ;create the socket
+    ; create socket
     mov rax, SYS_SOCKET
     mov rdi, 2
     mov rsi, 1
@@ -36,46 +36,47 @@ _start:
     syscall
     mov r12, rax
 
-    ;connect the socket
+    ; connect to server
     mov rax, SYS_CONNECT
     mov rdi, r12
     mov rsi, sockaddr_in
     mov rdx, 16
     syscall
 
-; main poll loop stuff
 .poll_loop:
-    ;fucking witchcraft poll shit (idk what's going on but it works, thanks stackoverflow.com)
+    ; setup pollfds[0] = stdin
     mov dword [pollfds], STDIN
-    mov word [pollfds+4],  1
-    mov word [pollfds+6],  0
+    mov word  [pollfds+4],  1       ; POLLIN
+    mov word  [pollfds+6],  0
 
+    ; setup pollfds[1] = socket
     mov dword [pollfds+8], r12d
-    mov word [pollfds+12], 1
-    mov word [pollfds+14], 0
+    mov word  [pollfds+12], 1       ; POLLIN
+    mov word  [pollfds+14], 0
 
+    ; poll(fds, 2, -1)
     mov rax, SYS_POLL
     lea rdi, [pollfds]
     mov rsi, 2
     mov rdx, -1
     syscall
 
-    ; if server sent smth, print that
+    ; check if stdin is ready
     movzx rax, word [pollfds+6]
     test rax, 1
     jz .check_socket
 
-    ;read input
+    ; read from stdin
     mov rax, SYS_READ
     mov rdi, STDIN
     mov rsi, input
-    mov rdx, 1024
+    mov rdx, 4096
     syscall
     cmp rax, 0
-    je  .exit
+    je .exit
     mov rcx, rax
 
-    ;send input
+    ; send input to server
     mov rax, SYS_SEND
     mov rdi, r12
     mov rsi, input
@@ -84,21 +85,22 @@ _start:
     syscall
 
 .check_socket:
-    movzx   rax, word [pollfds+14]
-    test    rax, 1
-    jz      .poll_loop
+    ; check if socket is ready
+    movzx rax, word [pollfds+14]
+    test rax, 1
+    jz .poll_loop
 
-    ;get what server sent
+    ; receive from server
     mov rax, SYS_RECVFROM
     mov rdi, r12
     mov rsi, receive
-    mov rdx, 1024
+    mov rdx, 4096
     mov r10, 0
     mov r8,  0
     mov r9,  0
     syscall
-    
-    ;print what server sent
+
+    ; write response to stdout
     mov rdx, rax
     mov rax, SYS_WRITE
     mov rdi, STDOUT
