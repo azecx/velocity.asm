@@ -21,8 +21,6 @@ sockaddr_in:
     times 8 db 0
 
 msg_prefix db "MSG"
-msg_label  db "Message recieved!", 10
-msg_len    equ $ - msg_label
 newline db 0x0A
 
 section .bss
@@ -33,6 +31,7 @@ pollfds resb 16
 section .text
 global _start
 _start:
+    ;create socket
     mov rax, SYS_SOCKET
     mov rdi, 2
     mov rsi, 1
@@ -40,12 +39,14 @@ _start:
     syscall
     mov r12, rax
 
+    ;connect socket
     mov rax, SYS_CONNECT
     mov rdi, r12
     mov rsi, sockaddr_in
     mov rdx, 16
     syscall
 
+;main sync loop
 .poll_loop:
     mov dword [pollfds], STDIN
     mov word  [pollfds+4], 1
@@ -61,10 +62,12 @@ _start:
     mov rdx, -1
     syscall
 
+    ;check socket for recieve buffer
     movzx rax, word [pollfds+6]
     test rax, 1
     jz .check_socket
 
+    ;check for input
     mov rax, SYS_READ
     mov rdi, STDIN
     mov rsi, input
@@ -74,6 +77,7 @@ _start:
     je exit
     mov rcx, rax
 
+    ;send input
     mov rax, SYS_SEND
     mov rdi, r12
     mov rsi, input
@@ -86,6 +90,13 @@ _start:
     test rax, 1
     jz .poll_loop
 
+    xor rdi, rdi
+.clear_buf:
+    mov qword [receive + rdi], 0
+    add rdi, 8
+    cmp rdi, 4096
+    jne .clear_buf
+
     mov rax, SYS_RECVFROM
     mov rdi, r12
     mov rsi, receive
@@ -96,6 +107,7 @@ _start:
     syscall
     mov rcx, rax
 
+    ;if it matches MSG call _handle_msg
     mov al, byte [receive]
     cmp al, byte [msg_prefix]
     jne .print_recv
@@ -110,28 +122,77 @@ _start:
     jmp .poll_loop
 
 .print_recv:
+    ;print what we recieved
     mov rdx, rcx
     mov rax, SYS_WRITE
     mov rdi, STDOUT
     mov rsi, receive
     syscall
-    jmp .poll_loop
 
-_handle_msg:
-    mov rdx, rcx
-    sub rdx, 4
-    mov rax, SYS_WRITE
-    mov rdi, STDOUT
-    lea rsi, [receive+4]
-    syscall
-
-    ; print newline
+    ;print newline
     mov rax, SYS_WRITE
     mov rdi, STDOUT
     mov rsi, newline
     mov rdx, 1
     syscall
 
+    jmp .poll_loop
+
+;handle the msg
+_handle_msg:
+    lea rsi, [receive + 4]
+    xor rcx, rcx
+
+;string manipulation username: message
+.find_space:
+    mov al, [rsi + rcx]
+    cmp al, ' '
+    je .space_found
+    inc rcx
+    jmp .find_space
+
+.space_found:
+    mov byte [rsi + rcx], ':'
+    mov rdx, rcx
+
+.find_end:
+    mov al, [rsi + rdx]
+    cmp al, 0
+    je .got_end
+    inc rdx
+    jmp .find_end
+
+.got_end:
+    dec rdx
+.shift_loop:
+    mov al, [rsi + rdx]
+    mov [rsi + rdx + 1], al
+    dec rdx
+    cmp rdx, rcx
+    jne .shift_loop
+
+    mov byte [rsi + rcx + 1], ' '
+
+    xor rbx, rbx
+.find_new_len:
+    mov al, [rsi + rbx]
+    cmp al, 0
+    je .print_msg
+    inc rbx
+    jmp .find_new_len
+
+;actually print the message
+.print_msg:
+    mov rax, SYS_WRITE
+    mov rdi, STDOUT
+    mov rdx, rbx
+    syscall
+
+    mov rax, SYS_WRITE
+    mov rdi, STDOUT
+    mov rsi, newline
+    mov rdx, 1
+    syscall
     ret
 
 exit:
