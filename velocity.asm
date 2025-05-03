@@ -23,6 +23,7 @@ sockaddr_in:
 msg_prefix db "MSG"
 msg_label  db "Message recieved!", 10
 msg_len    equ $ - msg_label
+newline db 0x0A
 
 section .bss
 receive resb 4096
@@ -90,12 +91,11 @@ _start:
     mov rsi, receive
     mov rdx, 4096
     mov r10, 0
-    mov r8, 0
-    mov r9, 0
+    mov r8,  0
+    mov r9,  0
     syscall
     mov rcx, rax
 
-    ; TODO: more dynamic prefix checking for a command system supporting multiple different.
     mov al, byte [receive]
     cmp al, byte [msg_prefix]
     jne .print_recv
@@ -118,12 +118,20 @@ _start:
     jmp .poll_loop
 
 _handle_msg:
-    ; TODO: proper string manipulation for it to print <USERNAME> :MESSAGE
+    mov rdx, rcx
+    sub rdx, 4
     mov rax, SYS_WRITE
     mov rdi, STDOUT
-    mov rsi, msg_label
-    mov rdx, msg_len
+    lea rsi, [receive+4]
     syscall
+
+    ; print newline
+    mov rax, SYS_WRITE
+    mov rdi, STDOUT
+    mov rsi, newline
+    mov rdx, 1
+    syscall
+
     ret
 
 exit:
